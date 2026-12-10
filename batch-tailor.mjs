@@ -7,6 +7,7 @@ import { spawnSync } from 'child_process';
 import { fileURLToPath } from 'url';
 import { getCareerOpsRoot } from './path-resolver.mjs';
 import { resolveCliLaunch } from './lib/agent-launch.mjs';
+import { claudeWorkerPermissionArgs, unsafeSkipPermissions, UNSAFE_WARNING } from './lib/worker-tool-scope.mjs';
 
 const __dirname = fileURLToPath(new URL('.', import.meta.url));
 // CAREER_OPS_BATCH_STATE overrides the batch-state.tsv path — the same override
@@ -18,7 +19,9 @@ const batchStateFile = process.env.CAREER_OPS_BATCH_STATE
 // reports/ is User Layer (DATA_CONTRACT.md), so it follows the data root —
 // CAREER_OPS_ROOT / CAREER_OPS_DATA_DIR / .career-ops-data — not the code
 // checkout. batch/ and modes/ are System Layer and stay on __dirname.
-const reportsDir = join(getCareerOpsRoot(), 'reports');
+const DATA_ROOT_FOR_SCOPE = getCareerOpsRoot();
+const reportsDir = join(DATA_ROOT_FOR_SCOPE, 'reports');
+if (unsafeSkipPermissions()) console.error(UNSAFE_WARNING);
 
 const USAGE = `career-ops batch tailor — bulk generate tailored CVs for high-scoring batch jobs
 
@@ -124,9 +127,12 @@ for (let i = 0; i < toProcess.length; i++) {
   
   const prompt = `Tailor the CV for this role and generate the HTML and PDF CVs. \nURL: ${job.url}\nReport number: ${job.reportNum}${reportContext}`;
   
+  // SECURITY (fork): least-privilege scope instead of
+  // --dangerously-skip-permissions (lib/worker-tool-scope.mjs).
   const claudeArgs = [
     '-p',
-    '--dangerously-skip-permissions',
+    '--strict-mcp-config',
+    ...claudeWorkerPermissionArgs({ addDirs: [DATA_ROOT_FOR_SCOPE] }),
     '--append-system-prompt-file',
     // Absolute: the state file already resolves through __dirname, so passing
     // this one bare handed the worker a cwd-relative path that only exists when

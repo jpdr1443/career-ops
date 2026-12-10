@@ -6,11 +6,11 @@ set -euo pipefail
 # batch-state.tsv for resumability.
 #
 # Supported CLIs (--cli flag):
-#   claude    — claude -p with --dangerously-skip-permissions (default)
+#   claude    — claude -p with a least-privilege tool allowlist (default; see lib/worker-tool-scope.mjs)
 #   opencode  — opencode run (falls back to ollama launch opencode if not in PATH)
 #   gemini    — gemini -p
 #   qwen      — qwen -p
-#   grok      — grok -p with --always-approve
+#   grok      — grok -p with --always-approve (BLOCKED unless CAREER_OPS_UNSAFE_SKIP_PERMISSIONS=1)
 #
 # Only claude supports --strict-mcp-config and --parallel > 1. Claude and grok
 # share the rate-limit/session retry loop. Other CLIs run one attempt.
@@ -429,6 +429,19 @@ check_prerequisites() {
     grok)     cli_cmd="grok" ;;
     *) echo "ERROR: Unknown --cli '$CLI'. Supported: claude, opencode, gemini, qwen, grok"; exit 1 ;;
   esac
+
+  # SECURITY (fork): grok -p only runs with --always-approve, which approves
+  # every shell command a posting's prompt injection could ask for.
+  if [[ "$CLI" == "grok" && "${CAREER_OPS_UNSAFE_SKIP_PERMISSIONS:-}" != "1" ]]; then
+    echo "ERROR: --cli grok can only run workers in always-approve mode (every command auto-approved)."
+    echo "       Use --cli claude (least-privilege allowlist), or set CAREER_OPS_UNSAFE_SKIP_PERMISSIONS=1"
+    echo "       only inside a disposable container."
+    exit 1
+  fi
+  if [[ "${CAREER_OPS_UNSAFE_SKIP_PERMISSIONS:-}" == "1" ]]; then
+    echo "WARNING: CAREER_OPS_UNSAFE_SKIP_PERMISSIONS=1 — workers skip every permission check." >&2
+    echo "         A prompt injection in a job posting can run any command on this machine." >&2
+  fi
 
   if ! command -v "$cli_cmd" &>/dev/null; then
     local level="ERROR"
@@ -1765,7 +1778,28 @@ process_offer() {
   # servers: they only evaluate offers and need none. Without it each parallel
   # worker inherits the parent session's MCP (e.g. Playwright) and they deadlock
   # fighting over the single shared browser when --parallel > 1 (issue #506).
-  local -a claude_args=(-p --dangerously-skip-permissions --strict-mcp-config)
+  # SECURITY (fork): least-privilege tool scope instead of
+  # --dangerously-skip-permissions. lib/worker-tool-scope.mjs allows reads,
+  # report/CV writes, WebFetch/WebSearch and only this project's own
+  # `node <script>.mjs` commands; it denies free-form shell and writes to code,
+  # config and secrets. CAREER_OPS_UNSAFE_SKIP_PERMISSIONS=1 restores upstream.
+  local -a claude_args=(-p --strict-mcp-config)
+  local -a scope_args=()
+  local scope_arg
+  while IFS= read -r -d '' scope_arg; do scope_args+=("$scope_arg"); done < <(
+    node "$PROJECT_DIR/lib/worker-tool-scope.mjs" --args "$DATA_ROOT" 2>/dev/null; printf '\0'
+  )
+  # The process substitution ends with an empty NUL-terminated field; drop it.
+  [[ ${#scope_args[@]} -gt 0 && -z "${scope_args[${#scope_args[@]}-1]}" ]] && unset 'scope_args[${#scope_args[@]}-1]'
+  if [[ ${#scope_args[@]} -eq 0 ]]; then
+    # Fail safe, never open: without the module the worker gets NO shell at all.
+    echo "WARN: lib/worker-tool-scope.mjs unavailable; worker runs with no Bash (stricter scope)." >&2
+    scope_args=(--permission-mode acceptEdits
+      --allowedTools "Read,Glob,Grep,Write,Edit,MultiEdit,WebFetch,WebSearch"
+      --disallowedTools "Task,NotebookEdit,Bash"
+      --add-dir "$DATA_ROOT")
+  fi
+  claude_args+=("${scope_args[@]}")
   if [[ -n "$RESOLVED_MODEL" ]]; then
     claude_args+=(--model "$RESOLVED_MODEL")
   fi
