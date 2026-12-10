@@ -15,6 +15,10 @@ import { fileURLToPath } from 'url';
 import { spawnSync, execFileSync } from 'child_process';
 import { pass, fail } from './helpers.mjs';
 
+// FORK: update-system.mjs defaults to the fork's own repo; these e2e tests
+// stub the canonical upstream URL, so pin it for the processes they spawn.
+process.env.CAREER_OPS_UPDATE_REPO ??= 'career-ops-hq/career-ops';
+
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const CANON = 'https://github.com/career-ops-hq/career-ops.git';
 const base = mkdtempSync(join(tmpdir(), 'co-expect-sha-'));

@@ -39,10 +39,12 @@ const AUTO_APPROVE = [
  *  added to an allowed file must fail too. Changing a line here is a
  *  permission change: it needs the same review as the spawner itself. */
 const KNOWN = new Map([
-  // pdf worker under claude -p — the gap #2876 tracks; the fix is the harness rendering the PDF, not a flag.
-  ['batch-tailor.mjs', { '--dangerously-skip-permissions': 1 }],
-  // evaluate worker under claude -p and grok -p — tracked in #2876.
-  ['batch/batch-runner.sh', { '--dangerously-skip-permissions': 1, '--always-approve': 1 }],
+  // FORK: batch-tailor.mjs and batch-runner.sh's claude worker now take the
+  // least-privilege scope from lib/worker-tool-scope.mjs. Its one grant is the
+  // opt-in escape hatch (CAREER_OPS_UNSAFE_SKIP_PERMISSIONS=1), off by default.
+  ['lib/worker-tool-scope.mjs', { '--dangerously-skip-permissions': 1 }],
+  // grok -p — refused unless CAREER_OPS_UNSAFE_SKIP_PERMISSIONS=1 (fork).
+  ['batch/batch-runner.sh', { '--always-approve': 1 }],
   // Not a spawner: names the Codex flags in order to refuse them.
   ['web/src/lib/cli-fencing.mjs', { '--dangerously-bypass-approvals-and-sandbox': 1, '--yolo': 1, '--full-auto': 1 }],
 ]);
@@ -115,8 +117,8 @@ const hits = discover();
 test('the scan sees the spawners it is meant to see', () => {
   // Without this, a walk that silently skipped batch/ (or a regex that stopped
   // matching) would pass by finding nothing at all.
-  assert.ok(hits.has('batch-tailor.mjs'),
-    `batch-tailor.mjs not discovered — found: ${[...hits.keys()].join(', ') || '(none)'}`);
+  assert.ok(hits.has('lib/worker-tool-scope.mjs'),
+    `lib/worker-tool-scope.mjs not discovered — found: ${[...hits.keys()].join(', ') || '(none)'}`);
 });
 
 test('no file outside KNOWN passes a blanket auto-approve flag', () => {

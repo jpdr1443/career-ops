@@ -199,17 +199,28 @@ function isLegacyReexec() {
   }
 }
 
-const CANONICAL_REPO = 'https://github.com/career-ops-hq/career-ops.git';
+// SECURITY (fork): the update source is THIS fork, not upstream. Applying an
+// upstream release would silently overwrite the fork's hardening (system-layer
+// files). Pull upstream changes into the fork on GitHub ("Sync fork"), review
+// them, publish a release there, and only then does `update` offer it.
+// CAREER_OPS_UPDATE_REPO=owner/repo overrides it (e.g. career-ops-hq/career-ops).
+export const DEFAULT_UPDATE_REPO = 'jpdr1443/career-ops';
+export function resolveUpdateRepo(raw = process.env.CAREER_OPS_UPDATE_REPO) {
+  const value = String(raw ?? '').trim();
+  return /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/.test(value) ? value : DEFAULT_UPDATE_REPO;
+}
+const UPDATE_REPO = resolveUpdateRepo();
+const CANONICAL_REPO = `https://github.com/${UPDATE_REPO}.git`;
 // Local snapshot of a withheld update's index, including preserved files.
 // A ref stays out of git status and contributor branches; trust it only while
 // its content matches the queried paths (see stagedUpdateBaseline).
 export const STAGED_UPDATE_REF = 'refs/career-ops/staged-update';
-const RAW_VERSION_URL = 'https://raw.githubusercontent.com/career-ops-hq/career-ops/main/VERSION';
-const RELEASES_API = 'https://api.github.com/repos/career-ops-hq/career-ops/releases/latest';
+const RAW_VERSION_URL = `https://raw.githubusercontent.com/${UPDATE_REPO}/main/VERSION`;
+const RELEASES_API = `https://api.github.com/repos/${UPDATE_REPO}/releases/latest`;
 // The authoritative answer to "what commit does this upstream ref name?".
 // check() has always read it for main; apply() now reads it for the ref it is
 // installing, so the tree is checked against the ref it claims to be (#3052).
-const UPSTREAM_REF_API = 'https://api.github.com/repos/career-ops-hq/career-ops/git/ref';
+const UPSTREAM_REF_API = `https://api.github.com/repos/${UPDATE_REPO}/git/ref`;
 
 // Matches a semver, with or without a leading `v` and an optional
 // Release Please component prefix (e.g. `career-ops-v1.9.0` → `1.9.0`).
@@ -5628,7 +5639,7 @@ function readDismissMarker() {
 // with the one the target ref ships. release-please writes that field for each
 // web release, so it names the web release, unlike VERSION or HEAD.
 
-const RAW_REPO_BASE = 'https://raw.githubusercontent.com/career-ops-hq/career-ops';
+const RAW_REPO_BASE = `https://raw.githubusercontent.com/${UPDATE_REPO}`;
 const WEB_PACKAGE_JSON = 'web/package.json';
 
 /**

@@ -525,3 +525,20 @@ cover_letter:
 #     cross_role_bucket: "all_EM_roles"
 #     applied_to: ["Senior Software Engineer"]
 #     last_apply_date: "2026-01-01"
+
+# ── Updates (fork security hardening) ─────────────────────────────────────
+# The agent no longer checks for updates on its own. Set `check: auto` to have
+# it run `node update-system.mjs check` at the start of a session. Updates come
+# from this fork (CAREER_OPS_UPDATE_REPO, default jpdr1443/career-ops), never
+# straight from upstream, so a release cannot overwrite the hardening silently.
+# updates:
+#   check: off        # off (default) | auto
+
+# ── Shortlist (fork search optimization) ──────────────────────────────────
+# `node shortlist.mjs` ranks the pending inbox with zero tokens, fetches the
+# JDs of the best candidates from the ATS APIs and pre-scores them, so the
+# expensive AI evaluation only runs on the top roles.
+# shortlist:
+#   fetch: 40         # how many top inbox rows get their JD fetched
+#   top: 10           # how many roles to recommend for full evaluation
+#   concurrency: 6    # parallel JD fetches

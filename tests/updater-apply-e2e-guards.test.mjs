@@ -29,6 +29,10 @@ import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
 import { pass, fail, sealProcessGitEnv } from './helpers.mjs';
 
+// FORK: update-system.mjs defaults to the fork's own repo; these e2e tests
+// stub the canonical upstream URL, so pin it for the processes they spawn.
+process.env.CAREER_OPS_UPDATE_REPO ??= 'career-ops-hq/career-ops';
+
 // Before anything reads process.env: an inherited GIT_DIR or GIT_INDEX_FILE
 // would point the fixture's git runs, and the updater's, at another repository.
 sealProcessGitEnv();
